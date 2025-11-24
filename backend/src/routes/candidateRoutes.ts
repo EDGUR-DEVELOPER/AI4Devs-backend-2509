@@ -1,8 +1,12 @@
 import { Router } from 'express';
-import { addCandidate, getCandidateById } from '../presentation/controllers/candidateController';
+import { addCandidate, getCandidateById, updateCandidateStageController } from '../presentation/controllers/candidateController';
 
 const router = Router();
 
+/**
+ * POST /candidates
+ * Crea un nuevo candidato en el sistema
+ */
 router.post('/', async (req, res) => {
   try {
     // console.log(req.body); //Just in case you want to inspect the request body
@@ -17,6 +21,17 @@ router.post('/', async (req, res) => {
   }
 });
 
+/**
+ * GET /candidates/:id
+ * Obtiene información detallada de un candidato específico
+ */
 router.get('/:id', getCandidateById);
+
+/**
+ * PUT /candidates/:id/stage
+ * Actualiza la etapa actual de un candidato en una posición específica
+ * Body: { newStage: number, positionId: number }
+ */
+router.put('/:id/stage', updateCandidateStageController);
 
 export default router;

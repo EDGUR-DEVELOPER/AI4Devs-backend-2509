@@ -63,3 +63,166 @@ export const findCandidateById = async (id: number): Promise<Candidate | null> =
         throw new Error('Error al recuperar el candidato');
     }
 };
+
+/**
+ * Obtiene candidatos con información para el tablero Kanban de una posición específica
+ * @param positionId - ID de la posición
+ * @returns Array de candidatos con información de su aplicación y score promedio
+ */
+export const getCandidatesForPosition = async (positionId: number) => {
+    const { PrismaClient } = require('@prisma/client');
+    const prisma = new PrismaClient();
+
+    try {
+        const applications = await prisma.application.findMany({
+            where: {
+                positionId: positionId
+            },
+            include: {
+                candidate: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true
+                    }
+                },
+                interviews: {
+                    select: {
+                        score: true
+                    }
+                },
+                interviewStep: {
+                    select: {
+                        name: true
+                    }
+                }
+            }
+        });
+
+        // Mapear los resultados al formato esperado
+        interface Interview {
+            score: number | null;
+        }
+
+        interface InterviewStep {
+            name: string;
+        }
+
+        interface CandidateInfo {
+            id: number;
+            firstName: string;
+            lastName: string;
+        }
+
+        interface Application {
+            id: number;
+            candidate: CandidateInfo;
+            interviews: Interview[];
+            interviewStep: InterviewStep;
+        }
+
+        interface CandidateData {
+            fullName: string;
+            currentStep: string;
+            averageScore: number;
+            applicationId: number;
+            candidateId: number;
+        }
+
+                const candidatesData: CandidateData[] = applications.map((app: Application) => {
+                    const scores: number[] = app.interviews
+                        .map((interview: Interview) => interview.score)
+                        .filter((score: number | null): score is number => score !== null);
+                    
+                    const averageScore: number = scores.length > 0 
+                        ? scores.reduce((acc: number, score: number) => acc + score, 0) / scores.length 
+                        : 0;
+
+                    return {
+                        fullName: `${app.candidate.firstName} ${app.candidate.lastName}`,
+                        currentStep: app.interviewStep.name,
+                        averageScore: Math.round(averageScore * 100) / 100,
+                        applicationId: app.id,
+                        candidateId: app.candidate.id
+                    };
+                });
+
+        return candidatesData;
+    } catch (error) {
+        console.error('Error al obtener candidatos para la posición:', error);
+        throw new Error('Error al recuperar los candidatos');
+    } finally {
+        await prisma.$disconnect();
+    }
+};
+
+/**
+ * Actualiza la etapa actual de una aplicación
+ * @param candidateId - ID del candidato
+ * @param positionId - ID de la posición
+ * @param newStage - ID del nuevo paso de entrevista
+ * @returns Aplicación actualizada o null si no se encuentra
+ */
+export const updateApplicationStage = async (
+    candidateId: number, 
+    positionId: number, 
+    newStage: number
+) => {
+    const { PrismaClient } = require('@prisma/client');
+    const prisma = new PrismaClient();
+
+    try {
+        // Buscar la aplicación activa para este candidato y posición
+        const application = await prisma.application.findFirst({
+            where: {
+                candidateId: candidateId,
+                positionId: positionId
+            }
+        });
+
+        if (!application) {
+            return null;
+        }
+
+        // Verificar que el nuevo paso de entrevista existe
+        const interviewStep = await prisma.interviewStep.findUnique({
+            where: {
+                id: newStage
+            }
+        });
+
+        if (!interviewStep) {
+            throw new Error('Interview step not found');
+        }
+
+        // Actualizar el paso actual de la aplicación
+        const updatedApplication = await prisma.application.update({
+            where: {
+                id: application.id
+            },
+            data: {
+                currentInterviewStep: newStage
+            },
+            include: {
+                candidate: {
+                    select: {
+                        firstName: true,
+                        lastName: true
+                    }
+                },
+                interviewStep: {
+                    select: {
+                        name: true
+                    }
+                }
+            }
+        });
+
+        return updatedApplication;
+    } catch (error) {
+        console.error('Error al actualizar la etapa de la aplicación:', error);
+        throw error;
+    } finally {
+        await prisma.$disconnect();
+    }
+};

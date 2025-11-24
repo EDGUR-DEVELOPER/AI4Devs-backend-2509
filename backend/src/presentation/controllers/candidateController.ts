@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { addCandidate, findCandidateById } from '../../application/services/candidateService';
+import { addCandidate, findCandidateById, getCandidatesForPosition, updateApplicationStage } from '../../application/services/candidateService';
 
 export const addCandidateController = async (req: Request, res: Response) => {
     try {
@@ -28,6 +28,63 @@ export const getCandidateById = async (req: Request, res: Response) => {
         res.json(candidate);
     } catch (error) {
         res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+export const getCandidatesByPositionController = async (req: Request, res: Response) => {
+    try {
+        const positionId = parseInt(req.params.id);
+        if (isNaN(positionId)) {
+            return res.status(400).json({ error: 'Invalid position ID format' });
+        }
+        
+        const candidates = await getCandidatesForPosition(positionId);
+        res.json(candidates);
+    } catch (error: unknown) {
+        if (error instanceof Error) {
+            res.status(500).json({ error: 'Error fetching candidates', message: error.message });
+        } else {
+            res.status(500).json({ error: 'Internal Server Error' });
+        }
+    }
+};
+
+export const updateCandidateStageController = async (req: Request, res: Response) => {
+    try {
+        const candidateId = parseInt(req.params.id);
+        if (isNaN(candidateId)) {
+            return res.status(400).json({ error: 'Invalid candidate ID format' });
+        }
+
+        const { newStage, positionId } = req.body;
+        
+        if (!newStage || !positionId) {
+            return res.status(400).json({ error: 'newStage and positionId are required' });
+        }
+
+        const positionIdNum = parseInt(positionId);
+        if (isNaN(positionIdNum)) {
+            return res.status(400).json({ error: 'Invalid position ID format' });
+        }
+
+        const newStageNum = parseInt(newStage);
+        if (isNaN(newStageNum)) {
+            return res.status(400).json({ error: 'Invalid newStage format' });
+        }
+
+        const updatedApplication = await updateApplicationStage(candidateId, positionIdNum, newStageNum);
+        
+        if (!updatedApplication) {
+            return res.status(404).json({ error: 'Application not found for this candidate and position' });
+        }
+
+        res.json({ message: 'Stage updated successfully', data: updatedApplication });
+    } catch (error: unknown) {
+        if (error instanceof Error) {
+            res.status(500).json({ error: 'Error updating stage', message: error.message });
+        } else {
+            res.status(500).json({ error: 'Internal Server Error' });
+        }
     }
 };
 
